@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<script>
+if (location.hostname === "localhost") {
+  location.replace(location.href.replace("localhost", "127.0.0.1"));
+}
+</script>
+<title>中国小区物业地图</title>
+
+<style>
+  :root {
+    --accent: #0f766e;
+    --accent-soft: #e6f4f1;
+    --ink: #1f2937;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --bg: #f6f7f9;
+    --red: #dc2626;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  #app { display: flex; height: 100vh; }
+
+  /* ===== 左右面板 ===== */
+  .panel {
+    width: 360px;
+    min-width: 280px;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    z-index: 500;
+    overflow: hidden;
+  }
+  #leftPanel { order: 0; border-right: 1px solid var(--line); overflow-y: auto; }
+  #rightPanel { order: 2; width: 420px; min-width: 320px; border-left: 1px solid var(--line); }
+  .panel-title {
+    padding: 8px 16px; font-size: 12px; font-weight: 700; color: var(--muted);
+    background: #fafbfc; border-bottom: 1px solid var(--line); letter-spacing: .5px;
+  }
+  .panel-title-main { font-size: 14px; color: var(--ink); padding: 12px 16px; }
+  .side-header {
+    padding: 16px 16px 12px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(135deg, #0f766e, #14b8a6);
+    color: #fff;
+  }
+  .side-header h1 { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .side-header h1 .logo {
+    width: 26px; height: 26px; border-radius: 7px; background: rgba(255,255,255,.2);
+    display: inline-flex; align-items: center; justify-content: center; font-size: 15px;
+  }
+  .stats {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    padding: 10px 16px; border-bottom: 1px solid var(--line); background: #fafbfc;
+  }
+  .stat { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; text-align: center; }
+  .stat .num { font-size: 17px; font-weight: 700; color: var(--accent); }
+  .stat .lbl { font-size: 11px; color: var(--muted); }
+
+  .toolbar { padding: 10px 16px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--line); }
+  .search-box { position: relative; }
+  .search-box input {
+    width: 100%; padding: 9px 12px 9px 34px; border: 1px solid var(--line); border-radius: 8px;
+    font-size: 14px; outline: none; background: #f9fafb;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .search-box input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: #fff; }
+  .search-box .icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; }
+  .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .filters select {
+    padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+    font-size: 13px; background: #fff; color: var(--ink); outline: none; cursor: pointer;
+    min-width: 0;
+  }
+  .filters .span2 { grid-column: 1 / -1; }
+  .chk { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); cursor: pointer; white-space: nowrap; }
+  .chk input { width: 15px; height: 15px; cursor: pointer; accent-color: var(--accent); }
+
+  .list-head {
+    padding: 8px 16px; font-size: 12px; color: var(--muted);
+    border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center;
+  }
+
+  #list { flex: 1; overflow-y: auto; padding: 8px; min-height: 0; }
+  #list::-webkit-scrollbar { width: 8px; }
+  #list::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 4px; }
+
+  .card {
+    border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 8px;
+    cursor: pointer; background: #fff;
+    transition: border-color .15s, box-shadow .15s, background .15s;
+  }
+  .card:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(15,118,110,.12); }
+  .card.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px rgba(15,118,110,.15); }
+  .card .row1 { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .card .name { font-size: 14px; font-weight: 700; }
+  .rtype {
+    flex-shrink: 0; font-size: 11px; font-weight: 600; color: #fff; background: var(--c);
+    border-radius: 999px; padding: 2px 9px; white-space: nowrap;
+  }
+  .loc { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .card .company { margin-top: 6px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .card .company .cicon {
+    width: 18px; height: 18px; border-radius: 5px; background: var(--accent); color: #fff;
+    font-size: 11px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .card .meta { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--muted); }
+  .card .meta span { background: #f3f4f6; border-radius: 6px; padding: 3px 7px; white-space: nowrap; }
+  .card .stars { color: #f59e0b; letter-spacing: 1px; }
+  .card .fee { color: #b45309; font-weight: 600; }
+  .card .meta span.scale { background: #eef2ff; color: #4338ca; font-weight: 600; }
+  .card .meta span.src { background: #f9fafb; color: #9ca3af; font-weight: 400; }
+  .rating { font-weight: 600; }
+  .rating.low { color: var(--red); font-weight: 700; }
+  .sev-badge {
+    display: inline-block; font-size: 10px; font-weight: 700; color: #fff;
+    background: var(--red); border-radius: 4px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px;
+  }
+
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .tags .t-label { font-size: 11px; color: var(--muted); line-height: 20px; margin-right: 2px; }
+  .tag { font-size: 11px; border-radius: 5px; padding: 2px 6px; white-space: nowrap; line-height: 16px; }
+  .tag.cfg { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+  .tag.prob { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+  .tag.more { background: #f3f4f6; color: var(--muted); border: 1px solid var(--line); }
+
+  .empty { text-align: center; color: var(--muted); padding: 40px 16px; font-size: 14px; }
+  .loading { text-align: center; color: var(--muted); padding: 48px 16px; font-size: 14px; }
+  .loading .spinner {
+    display: inline-block; width: 22px; height: 22px; border: 3px solid #e5e7eb;
+    border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; margin-bottom: 8px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .error-box {
+    margin: 12px 16px; padding: 12px; font-size: 13px; line-height: 1.7;
+    background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; color: #991b1b;
+  }
+  .error-box code { background: #fee2e2; padding: 1px 5px; border-radius: 4px; }
+
+  /* ===== 右侧地图 ===== */
+  #map { order: 1; flex: 1; min-width: 0; height: 100%; min-height: 400px; position: relative; background: #eef2f3; }
+  #map .amap-container { width: 100% !important; height: 100% !important; }
+
+  .map-notice {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: #f6f7f9; color: #6b7280; font-size: 14px; text-align: center;
+    padding: 20px; line-height: 1.8;
+  }
+
+  .legend {
+    position: absolute; left: 10px; bottom: 20px; z-index: 1000;
+    background: #fff; padding: 10px 12px; border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.15); font-size: 12px;
+  }
+  .legend .l-title { font-weight: 700; margin-bottom: 6px; }
+  .legend .l-item { display: flex; align-items: center; gap: 6px; margin: 3px 0; color: var(--muted); }
+  .legend .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+  /* 地图标记：小圆点 */
+  .mdot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--c); border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,.45);
+    display: block;
+  }
+
+  /* ===== 信息窗（弹窗） ===== */
+  .pop { min-width: 240px; max-width: 320px; }
+  .pop-name { font-size: 15px; font-weight: 700; }
+  .pop-sub { color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
+  .pop-row { font-size: 13px; margin: 4px 0; display: flex; align-items: center; gap: 6px; }
+  .pop-row b { min-width: 56px; color: var(--muted); font-weight: 600; }
+  .pop-stars { color: #f59e0b; }
+  .pop-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; }
+  .pop-badge.ok { background: #dcfce7; color: #15803d; }
+  .pop-section { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .pop-section .p-title { font-size: 12px; font-weight: 700; margin-bottom: 5px; }
+  .pop-section .p-title.cfg { color: #047857; }
+  .pop-section .p-title.prob { color: #b91c1c; }
+  .pop-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .pop-chips .chip { font-size: 11px; border-radius: 5px; padding: 2px 7px; }
+  .pop-chips .chip.cfg { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+  .pop-chips .chip.prob { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+  .pop-chips .chip.sev { background: #7f1d1d; color: #fff; border: 1px solid #7f1d1d; }
+  .pop-sev { display: inline-block; padding: 1px 7px; border-radius: 4px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; margin-left: 6px; }
+
+  @media (max-width: 1100px) {
+    #app { flex-direction: column; overflow: auto; }
+    #leftPanel, #rightPanel { order: 2; width: 100%; min-width: 0; height: auto; border: none; border-top: 1px solid var(--line); }
+    #map { order: 1; height: 50vh; min-height: 320px; flex: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="leftPanel" class="panel">
+    <div class="side-header">
+      <h1><span class="logo">🏘️</span>中国小区物业地图</h1>
+    </div>
+
+    <div class="panel-title">总览信息</div>
+    <div class="stats">
+      <div class="stat"><div class="num" id="stat-total">–</div><div class="lbl">真实小区数</div></div>
+      <div class="stat"><div class="num" id="stat-prov">–</div><div class="lbl">覆盖省份</div></div>
+      <div class="stat"><div class="num" id="stat-city">–</div><div class="lbl">覆盖城市</div></div>
+      <div class="stat"><div class="num" id="stat-prob">–</div><div class="lbl">存在问题小区</div></div>
+    </div>
+
+    <div class="panel-title">筛选条件</div>
+    <div class="toolbar">
+      <div class="search-box">
+        <span class="icon">🔍</span>
+        <input id="search" type="text" placeholder="搜索小区 / 城市 / 物业公司 / 配置 / 问题…" />
+      </div>
+      <div class="filters">
+        <select id="provinceFilter"><option value="">全部省份</option></select>
+        <select id="cityFilter"><option value="">全部城市</option></select>
+        <select id="districtFilter"><option value="">全部区县</option></select>
+        <select id="typeFilter"><option value="">全部住户分类</option></select>
+        <select id="scaleFilter"><option value="">全部住户规模</option></select>
+        <select id="sort" class="span2">
+          <option value="default">默认排序</option>
+          <option value="rating">评分从高到低</option>
+          <option value="fee-asc">物业费从低到高</option>
+          <option value="fee-desc">物业费从高到低</option>
+          <option value="prob-desc">问题数从多到少</option>
+        </select>
+      </div>
+      <label class="chk"><input type="checkbox" id="severeOnly" /> 只看严重问题（纠纷 / 消防 / 安全）</label>
+    </div>
+
+  </aside>
+
+  <div id="map"></div>
+
+  <aside id="rightPanel" class="panel">
+    <div class="panel-title panel-title-main">小区与物业列表</div>
+    <div class="list-head">
+      <span id="resultCount">加载中…</span>
+      <span id="mapStatus">点击列表或地图标记联动</span>
+    </div>
+    <div id="list"><div class="loading"><div class="spinner"></div><div>正在加载数据…</div></div></div>
+  </aside>
+</div>
+
+<script>
+/* ===== 状态 ===== */
+let DATA = [];
+let activeId = null;
+let amap = null, markerCluster = null, infoWin = null;
+
+/* 住户分类配色 */
+const RTYPE_COLORS = {
+  "高端住宅": "#7c3aed",
+  "别墅/洋房": "#c026d3",
+  "改善型住宅": "#2563eb",
+  "刚需住宅": "#059669",
+  "安置房/回迁房": "#d97706",
+  "公寓": "#db2777"
+};
+const typeColor = t => RTYPE_COLORS[t] || "#6b7280";
+
+function stars(r) { const full = Math.round(r); return "★".repeat(full) + "☆".repeat(5 - full); }
+
+/* ===== 元素 ===== */
+const listEl = document.getElementById("list");
+const searchEl = document.getElementById("search");
+const provinceEl = document.getElementById("provinceFilter");
+const cityEl = document.getElementById("cityFilter");
+const districtEl = document.getElementById("districtFilter");
+const typeEl = document.getElementById("typeFilter");
+const scaleEl = document.getElementById("scaleFilter");
+const sortEl = document.getElementById("sort");
+const severeEl = document.getElementById("severeOnly");
+
+function filtered() {
+  const q = searchEl.value.trim().toLowerCase();
+  const p = provinceEl.value, ci = cityEl.value, di = districtEl.value, ty = typeEl.value, sc = scaleEl.value;
+  let arr = DATA.filter(c => {
+    if (p && c.province !== p) return false;
+    if (ci && c.city !== ci) return false;
+    if (di && c.district !== di) return false;
+    if (ty && c.residentType !== ty) return false;
+    if (sc && c.householdScale !== sc) return false;
+    if (severeEl.checked && !(c.redFlags && c.redFlags.length)) return false;
+    const hay = [c.name, c.province, c.city, c.district, c.address, c.company, c.residentType,
+                 (c.configuration || []).join(" "), (c.problems || []).join(" ")].join(" ").toLowerCase();
+    return !q || hay.includes(q);
+  });
+  const s = sortEl.value;
+  if (s === "rating") arr = arr.slice().sort((a, b) => b.rating - a.rating);
+  else if (s === "fee-asc") arr = arr.slice().sort((a, b) => a.fee - b.fee);
+  else if (s === "fee-desc") arr = arr.slice().sort((a, b) => b.fee - a.fee);
+  else if (s === "prob-desc") arr = arr.slice().sort((a, b) => (b.problems || []).length - (a.problems || []).length);
+  return arr;
+}
+
+function tagChips(arr, cls, max) {
+  if (!arr || !arr.length) return '<span class="tag more">—</span>';
+  const shown = arr.slice(0, max);
+  let html = shown.map(t => `<span class="tag ${cls}">${t}</span>`).join("");
+  if (arr.length > max) html += `<span class="tag more">+${arr.length - max}</span>`;
+  return html;
+}
+
+function cardHtml(c) {
+  const probs = c.problems || [];
+  const severe = c.redFlags || [];
+  const sevBadge = severe.length ? '<span class="sev-badge">严重问题</span>' : '';
+  const lowCls = c.rating <= 2.5 ? ' low' : '';
+  return `
+    <div class="card" data-id="${c.id}">
+      <div class="row1">
+        <div class="name">${c.name}${sevBadge}</div>
+        <span class="rtype" style="--c:${typeColor(c.residentType)}">${c.residentType}</span>
+      </div>
+      <div class="loc">${c.province} · ${c.city} · ${c.district}</div>
+      <div class="company"><span class="cicon">物</span>${c.company}</div>
+      <div class="meta">
+        <span class="fee">${c.fee} 元/㎡</span>
+        <span class="scale">${c.householdScale}</span>
+        <span>${c.households} 户</span>
+        <span><span class="stars">${stars(c.rating)}</span> <span class="rating${lowCls}">${c.rating.toFixed(1)}</span></span>
+        <span class="src">${c.source}</span>
+      </div>
+      <div class="tags"><span class="t-label">配置</span>${tagChips(c.configuration, "cfg", 4)}</div>
+      <div class="tags"><span class="t-label">问题</span>${probs.length ? tagChips(probs, "prob", 3) : '<span class="tag more">暂无</span>'}</div>
+    </div>`;
+}
+
+let _fitTimer = null;
+function render() {
+  const arr = filtered();
+  const MAX = 800;
+  const shown = arr.slice(0, MAX);
+  document.getElementById("resultCount").textContent = arr.length > MAX
+    ? `显示 ${MAX} / 共 ${arr.length} 个小区（请用筛选缩小范围）`
+    : `共 ${arr.length} 个小区`;
+  listEl.innerHTML = shown.length
+    ? shown.map(cardHtml).join("")
+    : `<div class="empty">没有匹配的小区，换个筛选条件试试～</div>`;
+  listEl.querySelectorAll(".card").forEach(card =>
+    card.addEventListener("click", () => selectCommunity(Number(card.dataset.id), true)));
+  if (activeId != null) {
+    const ac = listEl.querySelector(`.card[data-id="${activeId}"]`);
+    if (ac) ac.classList.add("active");
+  }
+  refreshMarkers();
+  clearTimeout(_fitTimer);
+  _fitTimer = setTimeout(focusFiltered, 150);
+}
+
+function popupHtml(c) {
+  const cfg = (c.configuration || []).map(t => `<span class="chip cfg">${t}</span>`).join("") || "—";
+  const severe = c.redFlags || [];
+  const others = (c.problems || []).filter(p => !severe.includes(p));
+  const sevHtml = severe.map(t => `<span class="chip sev">${t}</span>`).join("") || "—";
+  const othHtml = others.map(t => `<span class="chip prob">${t}</span>`).join("") || "—";
+  const sevBadge = severe.length ? '<span class="pop-sev">严重问题</span>' : '';
+  const lowCls = c.rating <= 2.5 ? ' low' : '';
+  return `
+    <div class="pop">
+      <div class="pop-name">${c.name}${sevBadge}</div>
+      <div class="pop-sub">${c.province} · ${c.city} · ${c.district} · ${c.address}</div>
+      <div class="pop-row"><b>住户分类</b><span class="rtype" style="--c:${typeColor(c.residentType)}">${c.residentType}</span></div>
+      <div class="pop-row"><b>住户规模</b>${c.householdScale}（${c.households} 户）</div>
+      <div class="pop-row"><b>物业公司</b>${c.company}</div>
+      <div class="pop-row"><b>物业费</b>${c.fee} 元/㎡·月</div>
+      <div class="pop-row"><b>评分</b><span class="pop-stars">${stars(c.rating)}</span> <span class="rating${lowCls}">${c.rating.toFixed(1)}</span></div>
+      <div class="pop-row"><b>建成</b>${c.year} 年</div>
+      <div class="pop-row"><b>电话</b>${c.phone || "—"}</div>
+      <div class="pop-row"><b>状态</b><span class="pop-badge ok">${c.status}</span></div>
+      <div class="pop-row"><b>信息来源</b>${c.source}</div>
+      <div class="pop-section"><div class="p-title cfg">✓ 物业配置</div><div class="pop-chips">${cfg}</div></div>
+      <div class="pop-section"><div class="p-title prob">⚠ 严重问题（纠纷 / 消防 / 安全）</div><div class="pop-chips">${sevHtml}</div></div>
+      <div class="pop-section"><div class="p-title prob">⚠ 其他问题</div><div class="pop-chips">${othHtml}</div></div>
+    </div>`;
+}
+
+function selectCommunity(id, pan) {
+  activeId = id;
+  const c = DATA.find(x => x.id === id);
+  if (!c) return;
+  document.querySelectorAll(".card").forEach(el => el.classList.remove("active"));
+  const card = listEl.querySelector(`.card[data-id="${id}"]`);
+  if (card) { card.classList.add("active"); card.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+  if (amap && infoWin) {
+    if (pan) amap.setZoomAndCenter(Math.max(amap.getZoom(), 13), new AMap.LngLat(c.lng, c.lat), false, 500);
+    infoWin.setContent(popupHtml(c));
+    infoWin.open(amap, new AMap.LngLat(c.lng, c.lat));
+  }
+}
+
+/* ===== 高德地图 ===== */
+function buildMarkers() {
+  if (window.AMap && (AMap.MarkerCluster || AMap.MarkerClusterer)) {
+    refreshMarkers();
+    return;
+  }
+  let done = false;
+  const finish = () => { if (done) return; done = true; refreshMarkers(); };
+  try {
+    AMap.plugin(["AMap.MarkerCluster"], function () {
+      finish();
+    });
+  } catch (e) {
+    console.warn("MarkerCluster plugin load failed", e);
+  }
+  // 兜底：插件加载失败/超时时直接打点
+  setTimeout(() => { if (!done) { console.warn("MarkerCluster timeout, fallback"); refreshMarkers(); } }, 2000);
+}
+
+let _plainMarkers = [];
+function clearPlainMarkers() {
+  _plainMarkers.forEach(m => m.setMap(null));
+  _plainMarkers = [];
+}
+function refreshMarkers() {
+  if (!amap || !window.AMap) return;
+  const arr = filtered().filter(c => Number.isFinite(c.lat) && Number.isFinite(c.lng));
+  const ms = document.getElementById('mapStatus');
+  if (ms) ms.textContent = `地图标记 ${arr.length} 个`;
+  const markers = arr.map(c => {
+    const m = new AMap.CircleMarker({
+      center: new AMap.LngLat(c.lng, c.lat),
+      radius: 5,
+      strokeColor: '#ffffff',
+      strokeWeight: 2,
+      strokeOpacity: 1,
+      fillColor: typeColor(c.residentType),
+      fillOpacity: 0.9,
+      zIndex: 10,
+      bubble: true,
+      cursor: 'pointer',
+      extData: c.id,
+    });
+    m.on("click", () => selectCommunity(c.id, false));
+    return m;
+  });
+  if (markerCluster) {
+    try { markerCluster.setMap(null); } catch (e) {}
+    markerCluster = null;
+  }
+  clearPlainMarkers();
+  const Cluster = AMap.MarkerCluster || AMap.MarkerClusterer;
+  if (Cluster) {
+    try {
+      markerCluster = new Cluster(amap, markers, { gridSize: 60, maxZoom: 16 });
+    } catch (e) {
+      console.warn('MarkerCluster failed, fallback to plain markers', e);
+      markerCluster = null;
+      markers.forEach(m => m.setMap(amap));
+      _plainMarkers = markers;
+    }
+  } else {
+    // 兜底：无聚合插件时直接打点
+    markers.forEach(m => m.setMap(amap));
+    _plainMarkers = markers;
+  }
+}
+
+function focusFiltered() {
+  if (!amap) return;
+  const arr = filtered();
+  if (!arr.length) return;
+  if (arr.length === 1) {
+    amap.setZoomAndCenter(15, new AMap.LngLat(arr[0].lng, arr[0].lat), false, 400);
+    return;
+  }
+  let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity;
+  for (const c of arr) {
+    minLng = Math.min(minLng, c.lng); maxLng = Math.max(maxLng, c.lng);
+    minLat = Math.min(minLat, c.lat); maxLat = Math.max(maxLat, c.lat);
+  }
+  if (!isFinite(minLng) || !isFinite(minLat) || !isFinite(maxLng) || !isFinite(maxLat)) return;
+  const southWest = new AMap.LngLat(minLng, minLat);
+  const northEast = new AMap.LngLat(maxLng, maxLat);
+  amap.setBounds(new AMap.Bounds(southWest, northEast), false, [40, 40, 40, 40]);
+}
+
+function addLegend() {
+  let lg = document.getElementById("legend");
+  if (!lg) {
+    lg = document.createElement("div");
+    lg.id = "legend";
+    lg.className = "legend";
+    document.getElementById("map").appendChild(lg);
+  }
+  lg.innerHTML = `<div class="l-title">住户分类图例</div>` +
+    Object.keys(RTYPE_COLORS).map(t => `<div class="l-item"><span class="dot" style="background:${RTYPE_COLORS[t]}"></span>${t}</div>`).join("");
+}
+
+function initMap() {
+  const el = document.getElementById("map");
+  el.innerHTML = "";
+  try {
+    amap = new AMap.Map(el, {
+      center: [107.0, 34.5],
+      zoom: 4,
+      viewMode: "2D",
+    });
+  } catch (e) {
+    console.error("AMap.Map init error:", e);
+    showMapNotice("地图初始化失败：" + (e && e.message ? e.message : e));
+    return;
+  }
+  infoWin = new AMap.InfoWindow({ content: "", offset: new AMap.Pixel(0, -10) });
+  infoWin.close();
+  buildMarkers();
+  addLegend();
+  amap.on('complete', () => { refreshMarkers(); focusFiltered(); });
+  setTimeout(() => { refreshMarkers(); focusFiltered(); }, 300);
+}
+
+function showMapNotice(msg) {
+  document.getElementById("map").innerHTML = `<div class="map-notice">${msg}</div>`;
+}
+
+function loadAMapJS(key) {
+  return new Promise((resolve, reject) => {
+    if (window.AMap) return resolve();
+    window.__amapInit = res => {
+      if (res && res.status && String(res.status) !== "1") {
+        const info = res.info || "";
+        if (info.indexOf("DOMAIN") >= 0) {
+          reject(new Error("Key 的域名白名单不含 " + location.host +
+            "。请访问 http://127.0.0.1:8765，或在高德控制台把 localhost/当前域名加入白名单。"));
+        } else if (info.indexOf("SCODE") >= 0) {
+          reject(new Error("安全密钥(jscode)不正确，或该 Key 不是 Web端(JS API) 类型。"));
+        } else {
+          reject(new Error("高德 Key 校验失败：" + info));
+        }
+        return;
+      }
+      resolve();
+    };
+    const s = document.createElement("script");
+    s.src = "https://webapi.amap.com/maps?v=2.0&key=" + encodeURIComponent(key) + "&callback=__amapInit";
+    s.onerror = () => reject(new Error("无法加载高德地图脚本（请检查网络）"));
+    document.head.appendChild(s);
+  });
+}
+
+async function loadMap() {
+  try {
+    const cfg = await (await fetch("/api/config")).json();
+    const key = cfg.amapKey;
+    const sec = cfg.amapSecurityJsCode || "";
+    if (!key) {
+      showMapNotice("请在 amap_js_key.txt 填入高德「Web端(JS API)」Key，<br>然后重启 server.py 并刷新本页。");
+      return;
+    }
+    if (sec) {
+      window._AMapSecurityConfig = { securityJsCode: sec };
+    }
+    await loadAMapJS(key);
+    initMap();
+  } catch (e) {
+    console.error("AMap load error:", e);
+    showMapNotice("高德地图加载失败：" + (e && e.message ? e.message : e) +
+      "<br><br>请确认：① amap_js_key.txt 是「Web端(JS API)」Key（不是 Web服务 Key）" +
+      "<br>② Key 已启用且域名白名单包含 localhost / 127.0.0.1" +
+      "<br>③ 若控制台提示 INVALID_USER_SCODE，请在 amap_js_security.txt 填入安全密钥(jscode) 后重启服务");
+  }
+}
+
+/* ===== 统计与级联筛选 ===== */
+function updateStats() {
+  const n = DATA.length;
+  const provs = new Set(DATA.map(c => c.province)).size;
+  const cities = new Set(DATA.map(c => c.city)).size;
+  const withProb = DATA.filter(c => (c.problems || []).length > 0).length;
+  document.getElementById("stat-total").textContent = n;
+  document.getElementById("stat-prov").textContent = provs;
+  document.getElementById("stat-city").textContent = cities;
+  document.getElementById("stat-prob").textContent = withProb;
+}
+
+function fillProvinces() {
+  const ps = [...new Set(DATA.map(c => c.province))].sort((a, b) => a.localeCompare(b, "zh"));
+  provinceEl.innerHTML = `<option value="">全部省份</option>` + ps.map(p => `<option value="${p}">${p}</option>`).join("");
+}
+function fillCities() {
+  const p = provinceEl.value;
+  const cs = [...new Set(DATA.filter(c => !p || c.province === p).map(c => c.city))].sort((a, b) => a.localeCompare(b, "zh"));
+  cityEl.innerHTML = `<option value="">全部城市</option>` + cs.map(c => `<option value="${c}">${c}</option>`).join("");
+}
+function fillDistricts() {
+  const p = provinceEl.value, ci = cityEl.value;
+  const ds = [...new Set(DATA.filter(c => (!p || c.province === p) && (!ci || c.city === ci)).map(c => c.district))].sort((a, b) => a.localeCompare(b, "zh"));
+  districtEl.innerHTML = `<option value="">全部区县</option>` + ds.map(d => `<option value="${d}">${d}</option>`).join("");
+}
+function fillTypes() {
+  const ts = [...new Set(DATA.map(c => c.residentType))].sort();
+  typeEl.innerHTML = `<option value="">全部住户分类</option>` + ts.map(t => `<option value="${t}">${t}</option>`).join("");
+}
+function fillScales() {
+  const order = ["超大型社区", "大型社区", "中型社区", "小型社区"];
+  const ts = [...new Set(DATA.map(c => c.householdScale))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  scaleEl.innerHTML = `<option value="">全部住户规模</option>` + ts.map(t => `<option value="${t}">${t}</option>`).join("");
+}
+
+/* ===== 数据加载 ===== */
+function showError(msg) {
+  listEl.innerHTML = `<div class="error-box">${msg}</div>`;
+  document.getElementById("resultCount").textContent = "加载失败";
+}
+
+async function load() {
+  try {
+    const resp = await fetch("/api/communities");
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    DATA = await resp.json();
+  } catch (e) {
+    showError(
+      `无法获取数据（${e.message}）。<br><br>请先启动本地服务，再刷新本页：<br>
+       <code>python server.py</code><br><br>然后访问 <code>http://127.0.0.1:8765</code>。`
+    );
+    return;
+  }
+
+  fillProvinces();
+  fillCities();
+  fillDistricts();
+  fillTypes();
+  fillScales();
+  updateStats();
+  render();
+
+  await loadMap();
+}
+
+/* ===== 事件 ===== */
+searchEl.addEventListener("input", render);
+provinceEl.addEventListener("change", () => { fillCities(); fillDistricts(); render(); });
+cityEl.addEventListener("change", () => { fillDistricts(); render(); });
+districtEl.addEventListener("change", render);
+typeEl.addEventListener("change", render);
+scaleEl.addEventListener("change", render);
+sortEl.addEventListener("change", render);
+severeEl.addEventListener("change", render);
+
+load();
+</script>
+</body>
+</html>

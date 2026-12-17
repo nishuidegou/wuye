@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.DS_Store
+
+# secrets / local keys
+amap_key.txt
+amap_js_key.txt
+amap_js_security.txt
+tencent_key.txt
+
+# local logs/cache
+geocode_fix.log
+geocode_cache.json
