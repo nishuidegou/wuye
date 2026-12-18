@@ -11,3 +11,6 @@ tencent_key.txt
 # local logs/cache
 geocode_fix.log
 geocode_cache.json
+
+# uploaded issue images
+uploads/

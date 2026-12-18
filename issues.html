@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>小区问题列表</title>
+<style>
+  :root { --accent:#0f766e; --line:#e5e7eb; --muted:#6b7280; --ink:#1f2937; --bg:#f6f7f9; --red:#dc2626; }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;background:var(--bg);color:var(--ink);padding:20px}
+  .wrap{max-width:980px;margin:0 auto}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+  .back{color:var(--accent);text-decoration:none;font-size:14px}
+  h1{font-size:22px}
+  .sub{color:var(--muted);font-size:13px;margin-top:4px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+  .title{font-weight:700;margin-bottom:10px}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  textarea,input[type=file]{width:100%;font:inherit}
+  textarea{min-height:84px;padding:10px;border:1px solid var(--line);border-radius:8px;resize:vertical}
+  .row{margin-bottom:10px}
+  .btn{padding:9px 14px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-size:14px;cursor:pointer}
+  .btn:disabled{opacity:.6;cursor:default}
+  .msg{margin-left:10px;font-size:13px;color:var(--muted)}
+  .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+  .item{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .item img{display:block;width:100%;height:200px;object-fit:cover;background:#f3f4f6}
+  .meta{padding:10px}
+  .desc{font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+  .time{margin-top:8px;font-size:12px;color:var(--muted)}
+  .empty{padding:28px;text-align:center;color:var(--muted);background:#fff;border:1px dashed var(--line);border-radius:10px}
+  .err{color:var(--red)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1 id="title">小区问题列表</h1>
+      <div class="sub" id="subtitle">加载中…</div>
+    </div>
+    <a class="back" href="/">← 返回地图</a>
+  </div>
+
+  <div class="card">
+    <div class="title">上传问题图片</div>
+    <form id="form">
+      <div class="row">
+        <label for="desc">问题描述（可选）</label>
+        <textarea id="desc" name="description" maxlength="500" placeholder="例如：楼道灯损坏、消防通道堵塞、垃圾堆积等"></textarea>
+      </div>
+      <div class="row">
+        <label for="image">问题图片（jpg/png/gif/webp，≤5MB）</label>
+        <input id="image" name="image" type="file" accept="image/*" required />
+      </div>
+      <div>
+        <button class="btn" id="submitBtn" type="submit">上传</button>
+        <span class="msg" id="msg"></span>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="title">已上报问题</div>
+    <div id="list" class="list"></div>
+    <div id="empty" class="empty" style="display:none">暂无问题图片，欢迎上报。</div>
+  </div>
+</div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const id = Number(params.get('id'));
+const titleEl = document.getElementById('title');
+const subtitleEl = document.getElementById('subtitle');
+const listEl = document.getElementById('list');
+const emptyEl = document.getElementById('empty');
+const msgEl = document.getElementById('msg');
+const form = document.getElementById('form');
+const btn = document.getElementById('submitBtn');
+
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+async function loadCommunity(){
+  if (!Number.isFinite(id) || id <= 0) throw new Error('缺少小区参数');
+  const r = await fetch(`/api/communities/${id}`);
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || '加载失败');
+  titleEl.textContent = `${d.name} - 问题列表`;
+  subtitleEl.textContent = `${d.province} · ${d.city} · ${d.district} · ${d.address || ''}`;
+  document.title = `${d.name} - 问题列表`;
+}
+
+function render(items){
+  listEl.innerHTML = '';
+  if (!items.length){ emptyEl.style.display='block'; return; }
+  emptyEl.style.display='none';
+  for (const it of items){
+    const div = document.createElement('div');
+    div.className = 'item';
+    div.innerHTML = `
+      <a href="${esc(it.image_path)}" target="_blank" rel="noopener"><img src="${esc(it.image_path)}" alt="问题图片" loading="lazy"></a>
+      <div class="meta">
+        <div class="desc">${esc(it.description || '（无描述）')}</div>
+        <div class="time">上报时间：${esc(it.created_at || '')}</div>
+      </div>`;
+    listEl.appendChild(div);
+  }
+}
+
+async function loadIssues(){
+  const r = await fetch(`/api/communities/${id}/issues`);
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || '加载失败');
+  render(d);
+}
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  msgEl.textContent = '';
+  msgEl.className = 'msg';
+  const file = document.getElementById('image').files[0];
+  if (!file){ msgEl.textContent='请选择图片'; msgEl.classList.add('err'); return; }
+  const fd = new FormData();
+  fd.append('description', document.getElementById('desc').value.trim());
+  fd.append('image', file);
+  btn.disabled = true; msgEl.textContent = '上传中…';
+  try{
+    const r = await fetch(`/api/communities/${id}/issues`, { method:'POST', body: fd });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(d.error || '上传失败');
+    form.reset();
+    msgEl.textContent = '上传成功';
+    await loadIssues();
+  }catch(err){
+    msgEl.textContent = '上传失败：' + err.message;
+    msgEl.classList.add('err');
+  }finally{ btn.disabled = false; }
+});
+
+(async () => {
+  try {
+    await loadCommunity();
+    await loadIssues();
+  } catch (e) {
+    subtitleEl.textContent = '加载失败：' + e.message;
+    subtitleEl.classList.add('err');
+  }
+})();
+</script>
+</body>
+</html>

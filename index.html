@@ -131,6 +131,8 @@ if (location.hostname === "localhost") {
   .fee-save { padding: 4px 10px; font-size: 12px; border: 1px solid #0f766e; background: #0f766e; color: #fff; border-radius: 6px; cursor: pointer; }
   .fee-save:disabled { opacity: .6; cursor: default; }
   .fee-msg { font-size: 12px; color: var(--muted); }
+  .issue-link { display: inline-block; padding: 5px 10px; font-size: 12px; color: #fff; background: #dc2626; border-radius: 6px; text-decoration: none; }
+  .issue-link:hover { background: #b91c1c; }
 
   .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
   .tags .t-label { font-size: 11px; color: var(--muted); line-height: 20px; margin-right: 2px; }
@@ -397,6 +399,7 @@ function popupHtml(c) {
       <div class="pop-section"><div class="p-title cfg">✓ 物业配置</div><div class="pop-chips">${cfg}</div></div>
       <div class="pop-section"><div class="p-title prob">⚠ 严重问题（纠纷 / 消防 / 安全）</div><div class="pop-chips">${sevHtml}</div></div>
       <div class="pop-section"><div class="p-title prob">⚠ 其他问题</div><div class="pop-chips">${othHtml}</div></div>
+      <div class="pop-section"><div class="p-title prob">📷 小区问题上报</div><a class="issue-link" href="/issues.html?id=${c.id}" target="_blank" rel="noopener">查看/上传问题图片</a></div>
     </div>`;
 }
 
