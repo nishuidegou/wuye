@@ -126,6 +126,11 @@ if (location.hostname === "localhost") {
     display: inline-block; font-size: 10px; font-weight: 700; color: #fff;
     background: var(--red); border-radius: 4px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px;
   }
+  .fee-edit { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .fee-input { width: 84px; padding: 4px 6px; font-size: 12px; border: 1px solid var(--line); border-radius: 6px; }
+  .fee-save { padding: 4px 10px; font-size: 12px; border: 1px solid #0f766e; background: #0f766e; color: #fff; border-radius: 6px; cursor: pointer; }
+  .fee-save:disabled { opacity: .6; cursor: default; }
+  .fee-msg { font-size: 12px; color: var(--muted); }
 
   .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
   .tags .t-label { font-size: 11px; color: var(--muted); line-height: 20px; margin-right: 2px; }
@@ -315,8 +320,8 @@ function tagChips(arr, cls, max) {
 }
 
 function cardHtml(c) {
-  const probs = c.problems || [];
   const severe = c.redFlags || [];
+  const probs = c.problems || [];
   const sevBadge = severe.length ? '<span class="sev-badge">严重问题</span>' : '';
   const lowCls = c.rating <= 2.5 ? ' low' : '';
   return `
@@ -328,7 +333,7 @@ function cardHtml(c) {
       <div class="loc">${c.province} · ${c.city} · ${c.district}</div>
       <div class="company"><span class="cicon">物</span>${c.company}</div>
       <div class="meta">
-        <span class="fee">${c.fee} 元/㎡</span>
+        <span class="fee" data-fee-id="${c.id}">${c.fee} 元/㎡</span>
         <span class="scale">${c.householdScale}</span>
         <span>${c.households} 户</span>
         <span><span class="stars">${stars(c.rating)}</span> <span class="rating${lowCls}">${c.rating.toFixed(1)}</span></span>
@@ -376,7 +381,14 @@ function popupHtml(c) {
       <div class="pop-row"><b>住户分类</b><span class="rtype" style="--c:${typeColor(c.residentType)}">${c.residentType}</span></div>
       <div class="pop-row"><b>住户规模</b>${c.householdScale}（${c.households} 户）</div>
       <div class="pop-row"><b>物业公司</b>${c.company}</div>
-      <div class="pop-row"><b>物业费</b>${c.fee} 元/㎡·月</div>
+      <div class="pop-row"><b>物业费</b>
+        <span class="fee-edit">
+          <input class="fee-input" id="fee-input-${c.id}" type="number" min="0" max="9999" step="0.01" value="${c.fee}" />
+          <span>元/㎡·月</span>
+          <button class="fee-save" data-fee-save="${c.id}">保存</button>
+          <span class="fee-msg" id="fee-msg-${c.id}"></span>
+        </span>
+      </div>
       <div class="pop-row"><b>评分</b><span class="pop-stars">${stars(c.rating)}</span> <span class="rating${lowCls}">${c.rating.toFixed(1)}</span></div>
       <div class="pop-row"><b>建成</b>${c.year} 年</div>
       <div class="pop-row"><b>电话</b>${c.phone || "—"}</div>
@@ -386,6 +398,38 @@ function popupHtml(c) {
       <div class="pop-section"><div class="p-title prob">⚠ 严重问题（纠纷 / 消防 / 安全）</div><div class="pop-chips">${sevHtml}</div></div>
       <div class="pop-section"><div class="p-title prob">⚠ 其他问题</div><div class="pop-chips">${othHtml}</div></div>
     </div>`;
+}
+
+async function saveFee(id) {
+  const c = DATA.find(x => x.id === id);
+  const input = document.getElementById(`fee-input-${id}`);
+  const msg = document.getElementById(`fee-msg-${id}`);
+  const btn = document.querySelector(`[data-fee-save="${id}"]`);
+  if (!c || !input) return;
+  const fee = Number(input.value);
+  if (!Number.isFinite(fee) || fee < 0) {
+    if (msg) { msg.textContent = "请输入有效价格"; msg.style.color = "#dc2626"; }
+    return;
+  }
+  if (btn) btn.disabled = true;
+  if (msg) { msg.textContent = "保存中…"; msg.style.color = "#6b7280"; }
+  try {
+    const res = await fetch(`/api/communities/${id}/fee`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ fee: Math.round(fee * 100) / 100 })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "保存失败");
+    c.fee = data.fee;
+    const cardFee = listEl.querySelector(`[data-fee-id="${id}"]`);
+    if (cardFee) cardFee.textContent = `${c.fee} 元/㎡`;
+    if (msg) { msg.textContent = "已保存"; msg.style.color = "#047857"; }
+  } catch (e) {
+    if (msg) { msg.textContent = "保存失败"; msg.style.color = "#dc2626"; }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 function selectCommunity(id, pan) {
@@ -401,6 +445,14 @@ function selectCommunity(id, pan) {
     infoWin.open(amap, new AMap.LngLat(c.lng, c.lat));
   }
 }
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-fee-save]");
+  if (!btn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  saveFee(Number(btn.dataset.feeSave));
+});
 
 /* ===== 高德地图 ===== */
 function buildMarkers() {

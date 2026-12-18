@@ -80,8 +80,24 @@ def _parse_list(raw):
         return [x.strip() for x in str(raw).split(";") if x.strip()]
 
 
+def update_fee(community_id, fee):
+    conn = get_conn()
+    cur = conn.execute("UPDATE communities SET fee = ? WHERE id = ?", (fee, community_id))
+    conn.commit()
+    changed = cur.rowcount
+    conn.close()
+    return changed > 0
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "WuyeMap/1.0"
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
 
     def do_GET(self):
         path = urlparse(self.path).path
@@ -97,9 +113,44 @@ class Handler(BaseHTTPRequestHandler):
         except BrokenPipeError:
             pass
 
-    def _json(self, obj):
+    def do_POST(self):
+        path = urlparse(self.path).path
+        try:
+            parts = [p for p in path.split("/") if p]
+            if len(parts) == 4 and parts[0] == "api" and parts[1] == "communities" and parts[3] == "fee":
+                try:
+                    cid = int(parts[2])
+                except ValueError:
+                    self._json({"ok": False, "error": "invalid id"}, status=400)
+                    return
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length) if length > 0 else b"{}"
+                try:
+                    payload = json.loads(raw.decode("utf-8") or "{}")
+                except (ValueError, UnicodeDecodeError):
+                    self._json({"ok": False, "error": "invalid json"}, status=400)
+                    return
+                fee = payload.get("fee")
+                try:
+                    fee = round(float(fee), 2)
+                except (TypeError, ValueError):
+                    self._json({"ok": False, "error": "invalid fee"}, status=400)
+                    return
+                if fee < 0 or fee > 9999:
+                    self._json({"ok": False, "error": "fee out of range"}, status=400)
+                    return
+                if not update_fee(cid, fee):
+                    self._json({"ok": False, "error": "not found"}, status=404)
+                    return
+                self._json({"ok": True, "id": cid, "fee": fee})
+            else:
+                self.send_error(404, "Not Found")
+        except BrokenPipeError:
+            pass
+
+    def _json(self, obj, status=200):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Cache-Control", "no-store")
